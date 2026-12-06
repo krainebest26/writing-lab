@@ -136,7 +136,13 @@ summary{cursor:pointer}
     <p class="note" id="logSummary" style="margin-top:8px"></p>
     <div class="ctrl" style="margin-top:10px">
       <button id="copyLog">Copy log to send to Claude</button>
+      <button id="shareLog" hidden>Share log…</button>
+      <button id="saveLog">Save log as file</button>
       <span class="note" id="logCopied"></span>
+    </div>
+    <div id="logBoxWrap" hidden style="margin-top:10px">
+      <p class="note">If copy did not work: tap inside the box, Select All, then Copy. Or use Share / Save log as file.</p>
+      <textarea id="logBox" readonly rows="10" style="font-size:13px;font-family:ui-monospace,Menlo,monospace"></textarea>
     </div>
   </div>
   <details class="note">
@@ -299,6 +305,7 @@ summary{cursor:pointer}
     </div>
     <div class="field"><label for="compText">Your composition</label>
       <textarea id="compText" rows="18" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" placeholder="Open with a hook &mdash; a line of dialogue, a sound, or an action. Never &quot;One day&quot;."></textarea></div>
+    <div class="panel"><span class="tag">Before you hand in: tick each one only if it is really true</span><div class="points" id="compList"></div></div>
     <div class="ctrl">
       <button class="go" id="compSubmit">Hand it in</button>
       <button id="compReopen">Reopen to keep writing</button>
@@ -574,7 +581,23 @@ const QB={
  5:{t:'Losing something important',p:'(1) a house key, (2) a pet hamster’s empty cage, (3) a medal on a ribbon.',c:'What was lost, and why was it important? Was it found, and what did you learn?'},
  6:{t:'A misunderstanding',p:'(1) two friends turned away from each other, (2) a note folded in half, (3) a phone showing an unread message.',c:'What caused the misunderstanding? How was it cleared up?'},
  7:{t:'A promise',p:'(1) two hands with little fingers linked, (2) a calendar with a date circled, (3) a hospital bed.',c:'What promise was made, and why was it difficult to keep? Was it kept?'},
- 8:{t:'A surprise',p:'(1) a wrapped present, (2) a door slightly open with darkness behind it, (3) an airport arrival gate.',c:'Who was surprised, and how? How did the person react?'}
+ 8:{t:'A surprise',p:'(1) a wrapped present, (2) a door slightly open with darkness behind it, (3) an airport arrival gate.',c:'Who was surprised, and how? How did the person react?'},
+ 9:{t:'A challenge',p:'(1) a rock-climbing wall, (2) a blank page and a pencil, (3) a heavy box at the bottom of a staircase.',c:'What was the challenge? How did the person overcome it?'},
+ 10:{t:'Being honest',p:'(1) a test paper with a marking mistake, (2) extra change on a shop counter, (3) a broken vase.',c:'What was the situation? What did the person do, and what happened?'},
+ 11:{t:'Blamed unfairly',p:'(1) a missing pencil case, (2) a teacher pointing, (3) a cracked window.',c:'Why was the person blamed? How was the truth found out?'},
+ 12:{t:'A competition',p:'(1) a trophy, (2) a starting line on a track, (3) a stage with a spotlight.',c:'What was the competition? What happened, and what did the person learn?'},
+ 13:{t:'A disappointment',p:'(1) a CANCELLED sign, (2) a report book, (3) rain on a window.',c:'What caused the disappointment? How did the person deal with it?'},
+ 14:{t:'Working together',p:'(1) a group project poster, (2) a tug-of-war rope, (3) a half-built sandcastle.',c:'What task did the group have? How did working together make a difference?'},
+ 15:{t:'An accident',p:'(1) a wet floor sign, (2) a bicycle on its side, (3) a spilt tin of paint.',c:'How did the accident happen? What did the people involved do afterwards?'},
+ 16:{t:'A secret',p:'(1) a locked diary, (2) two friends whispering, (3) a box under a bed.',c:'What was the secret, and why was it kept? What happened when it came out?'},
+ 17:{t:'Getting into trouble',p:'(1) a football beside a broken window, (2) the principal\u2019s office door, (3) a phone under a desk.',c:'How did the person get into trouble? What was the consequence?'},
+ 18:{t:'A new experience',p:'(1) an airport departure board, (2) a new school gate, (3) a pair of ice skates.',c:'What was new about the experience? How had the person changed by the end of it?'},
+ 19:{t:'Responsibility',p:'(1) a dog\u2019s leash, (2) a younger brother holding a hand, (3) a class monitor badge.',c:'What was the person responsible for? What happened, and what did the person learn?'},
+ 20:{t:'An unexpected visitor',p:'(1) a ringing doorbell, (2) a suitcase at the door, (3) a stray cat.',c:'Who was the visitor, and why was the visit unexpected? What happened?'},
+ 21:{t:'A dare',p:'(1) a tall tree, (2) a dark storeroom, (3) a group of children laughing.',c:'What was the dare? Did the person accept it, and what was the outcome?'},
+ 22:{t:'A lesson learnt',p:'(1) a failed test, (2) a burnt dish, (3) an empty piggy bank.',c:'What happened? What lesson did the person learn?'},
+ 23:{t:'An argument',p:'(1) two children pulling one toy, (2) a torn drawing, (3) a television remote.',c:'What was the argument about? How was it settled?'},
+ 24:{t:'Waiting',p:'(1) a hospital corridor, (2) a bus stop in the rain, (3) results pinned on a notice board.',c:'What was the person waiting for? What happened in the end?'}
 };
 const WEEKS=[
  {start:'2026-11-02',kind:'warmup'},
@@ -597,8 +620,26 @@ const parse=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)}
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const fmt=d=>d.toLocaleDateString('en-SG',{weekday:'short',day:'numeric',month:'short'});
 const link=(id,txt)=>`<a href="#${id}">${txt} ↓</a>`;
+/* Questions never set by the schedule above, in the order they will be used after it, or as swaps. */
+const QPOOL=[6,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24];
+/* Written = 150+ words typed, handed in, or done on paper, and started before the given date. */
+function writtenBefore(q,d){const c=(store.comp||{})[q];if(!c)return false;
+  const t0=c.firstTyped?new Date(c.firstTyped):(c.submitted?new Date(c.submitted):null);
+  if(!t0||t0>=d)return false;
+  return compWordsN(c.text)>=150||!!c.submitted||!!c.paper}
+function compWordsN(t){return ((t||'').match(/[A-Za-z\u2019'\-]+/g)||[]).length}
+function freshQ(d){for(const q of QPOOL)if(!writtenBefore(q,d))return q;
+  for(const q of Object.keys(QB).map(Number))if(!writtenBefore(q,d))return q;return QPOOL[0]}
 function weekOf(d){let w=null;for(const x of WEEKS){if(parse(x.start)<=d)w=x}
- if(w&&addDays(parse(w.start),7)<=d&&w===WEEKS[WEEKS.length-1])return {kind:'later'};return w}
+ const last=WEEKS[WEEKS.length-1];
+ if(w&&w===last&&addDays(parse(w.start),7)<=d){
+  /* After the 12-week plan: a composition every week, always a question he has not written. */
+  const base=addDays(parse(last.start),7),k=Math.floor((d-base)/(7*864e5)),ws=addDays(base,k*7);
+  return {start:keyOf(ws),q:freshQ(ws),focus:'All five skills',goal:'24/36 or more',n:9,gen:true}}
+ if(w&&w.q&&writtenBefore(w.q,parse(w.start))){
+  /* Scheduled question already written in an earlier week: swap in a fresh one. */
+  const ws=parse(w.start);return Object.assign({},w,{q:freshQ(ws),swapped:w.q})}
+ return w}
 function stageOf(w){return w&&w.n?w.n:0}
 const GRID=`<div class="grid6"><div><b>1. Hook</b>40 words</div><div><b>2. Problem</b>60 words</div><div><b>3. Rising tension</b>80 words</div><div style="border:1px solid var(--D)"><b>4. CLIMAX</b>120 words, ABSDT</div><div><b>5. Outcome</b>80 words</div><div><b>6. Reflection</b>50 words</div></div>`;
 const qHtml=q=>`<div class="qbox"><b>Q${q}. ${QB[q].t}</b><span>Write a composition of at least 150 words (aim for 400) about <b>${QB[q].t.toLowerCase()}</b>.</span><span class="note">Pictures: ${QB[q].p}</span><span class="note">Consider: ${QB[q].c}</span></div>`;
@@ -817,7 +858,7 @@ function render(){
  document.getElementById('strip').innerHTML=st;
  document.getElementById('logSummary').textContent=`Last 7 days: ${did} of ${planned} tasks done. Green = done, dashed = rest day, grey = not done.`;
 }
-document.getElementById('copyLog').onclick=async()=>{const now=nowDate();const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());let lines=['Writing log v2 (last 14 days) — export built '+new Date().toISOString()];
+function buildLog(){const now=nowDate();const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());let lines=['Writing log v5 (last 14 days) — export built '+new Date().toISOString()];
  for(let i=13;i>=0;i--){const d=addDays(today,-i),dk=keyOf(d),dp=plan(d),l=store.log[dk],why=workedWhy(dk);
   let stat;
   if(l&&why)stat='DONE '+new Date(l.t).toLocaleTimeString('en-SG',{hour:'numeric',minute:'2-digit'})+' (tapped; also detected: '+why+')';
@@ -850,11 +891,34 @@ document.getElementById('copyLog').onclick=async()=>{const now=nowDate();const t
   if(c.paper)lines.push(`written by hand on paper; photo sent: ${c.photo?'yes':'NO'}`);
   const pl=(c.plan||[]).map((p,i)=>p.trim()?`${COMP_PARTS[i][0]}: ${p.trim()}`:null).filter(Boolean);
   lines.push(pl.length?'plan: '+pl.join(' | '):'plan: EMPTY (he did not plan in the app)');
+  if(c.firstKey&&c.lastKey)lines.push(`first to last keystroke: ${Math.round((new Date(c.lastKey)-new Date(c.firstKey))/60000)} min (${new Date(c.firstKey).toLocaleString('en-SG')} to ${new Date(c.lastKey).toLocaleString('en-SG')})`);
+  lines.push(`hand-in checklist ticked: ${(c.check||[]).filter(Boolean).length} of 6`);
   lines.push('--- full text ---');
   lines.push(c.text.trim());});
+ const arc=(store.compArc||[]).filter(a=>{const cur=(store.comp||{})[a.q];return !cur||cur.text!==a.text});
+ lines.push('');lines.push(`EARLIER VERSIONS KEPT (text later changed or replaced): ${arc.length}`);
+ arc.forEach(a=>{lines.push(`--- Q${a.q} as it stood on ${a.day||'?'}, ${a.words} words`);lines.push(a.text.trim())});
+ {const wk=weekOf(nowDate());if(wk&&wk.q)lines.push('',`THIS WEEK'S QUESTION: Q${wk.q}. ${QB[wk.q].t}`+(wk.swapped?` (swapped in: Q${wk.swapped} was already written)`:'')+(wk.gen?' (picked automatically: not written before)':''))}
  lines.push('');lines.push('RAW STORE (do not edit, paste as is):');
  lines.push(JSON.stringify(store));
- try{await navigator.clipboard.writeText(lines.join('\n'));document.getElementById('logCopied').textContent='Copied. Paste it into the chat with Claude.'}catch(e){document.getElementById('logCopied').textContent='Copy is blocked here. Take a screenshot of this box instead.'}};
+ return lines.join('\n')}
+/* v4: copy that works on tablets. Clipboard API first, then the old execCommand route,
+   and the text is always shown in a box so it can be selected by hand. Plus Share and file download. */
+function showLogBox(t){const w=document.getElementById('logBoxWrap'),b=document.getElementById('logBox');b.value=t;w.hidden=false;return b}
+async function copyText(t){
+  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t);return true}}catch(e){}
+  try{const b=showLogBox(t);b.removeAttribute('readonly');b.focus();b.select();b.setSelectionRange(0,t.length);
+    const ok=document.execCommand('copy');b.setAttribute('readonly','');return ok}catch(e){return false}}
+const logMsg=m=>document.getElementById('logCopied').textContent=m;
+document.getElementById('copyLog').onclick=async()=>{const t=buildLog();showLogBox(t);
+  const ok=await copyText(t);
+  logMsg(ok?'Copied ('+t.length+' characters). Paste it into the chat with Claude.':'Copy is blocked on this device. Use Share or Save log as file below, or select the text in the box.')};
+if(navigator.share){const sb=document.getElementById('shareLog');sb.hidden=false;
+  sb.onclick=async()=>{const t=buildLog();showLogBox(t);try{await navigator.share({title:'Writing log',text:t});logMsg('Shared.')}catch(e){if(e&&e.name!=='AbortError')logMsg('Share failed. Try Save log as file.')}}}
+document.getElementById('saveLog').onclick=()=>{const t=buildLog();showLogBox(t);
+  const now=new Date(),fn=`writing-log-${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}.txt`;
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download=fn;document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);logMsg('Saved as '+fn+'. Send that file to Claude.')}catch(e){logMsg('Saving failed. Select the text in the box instead.')}};
 document.getElementById('previewDate').onchange=e=>{preview=e.target.value||null;render()};
 document.getElementById('previewReset').onclick=()=>{preview=null;document.getElementById('previewDate').value='';render()};
 render();setInterval(()=>{if(!preview)render()},60000);
@@ -864,6 +928,8 @@ const COMP_PARTS=[['Hook',40],['Problem',60],['Rising tension',80],['CLIMAX',120
 const compWords=t=>((t||'').match(/[A-Za-z\u2019'\-]+/g)||[]).length;
 store.comp=store.comp||{};
 const compQ=document.getElementById('compQ'),compText=document.getElementById('compText');
+function compLabels(){[...compQ.options].forEach(o=>{const q=o.value,c=store.comp[q],wc=c?compWords(c.text):0;
+  o.textContent='Q'+q+'. '+QB[q].t+(c&&(c.submitted||c.paper)?'  \u2713 written':wc>=20?'  (draft, '+wc+' words)':'')})}
 Object.keys(QB).forEach(q=>{const o=document.createElement('option');o.value=q;o.textContent='Q'+q+'. '+QB[q].t;compQ.appendChild(o)});
 document.getElementById('compPlan').innerHTML=COMP_PARTS.map((p,i)=>
   `<div${p[0]==='CLIMAX'?' style="border:1px solid var(--D)"':''}><b>${i+1}. ${p[0]}</b><span class="note">${p[1]} words</span>
@@ -898,12 +964,18 @@ function compChecks(){const c=compRec(),t=(c.text||'').trim(),wc=compWords(t);
     [paras>=5,`${paras} paragraph${paras===1?'':'s'} (the plan has 6 parts)`],
     [mins>0&&mins<=50,`${mins} min of writing time${mins>50?' \u2014 over the exam limit':mins===0?' \u2014 timer never started':''}`],
     [feel.length<=2,feel.length?`${feel.length} feeling word${feel.length>1?'s':''} named: ${[...new Set(feel.map(f=>f.toLowerCase()))].join(', ')}. Show them with a B sentence instead.`:'No feeling words named anywhere. Strong.'],
-    [dl>=1,`${dl} line${dl===1?'':'s'} of dialogue`]];
+    [dl>=1,`${dl} line${dl===1?'':'s'} of dialogue`],
+    [(c.plan||[]).filter(x=>x.trim()).length===6,`${(c.plan||[]).filter(x=>x.trim()).length} of 6 plan boxes filled`],
+    [Math.max(0,...t.split(/\n+/).map(compWords))>=100,`Longest paragraph: ${Math.max(0,...t.split(/\n+/).map(compWords))} words (your climax should be 100+)`]];
   document.getElementById('compChecks').innerHTML=rows.map(r=>`<div class="check"><span class="dot ${r[0]?'ok':'no'}"></span>${esc(r[1])}</div>`).join('');
   const fb=document.getElementById('compFeelBox');
   if(feel.length){fb.hidden=false;document.getElementById('compFeel').innerHTML=esc(t).replace(feelRe,'<mark>$1</mark>')}
   else fb.hidden=true;}
-function compLoad(){const c=compRec();
+const COMP_LIST=['My climax is my longest paragraph (100+ words)','My climax uses at least 4 ABSDT letters and names no feeling','Something from my opening comes back in my ending','Every \u201cI\u201d is a capital I','Every line of speech has , ? or ! inside the closing mark','My verbs stay in the past tense'];
+function compListDraw(){const c=compRec();c.check=c.check||[];
+  document.getElementById('compList').innerHTML=COMP_LIST.map((t,i)=>`<label><input type="checkbox" data-i="${i}" ${c.check[i]?'checked':''}><span>${esc(t)}</span></label>`).join('')}
+document.getElementById('compList').addEventListener('change',e=>{const c=compRec();c.check=c.check||[];c.check[+e.target.dataset.i]=e.target.checked;save()});
+function compLoad(){const c=compRec();compListDraw();
   document.getElementById('compBrief').innerHTML=qHtml(compQ.value);
   COMP_PARTS.forEach((p,i)=>{document.getElementById('cp'+i).value=c.plan[i]||''});
   compText.value=c.text||'';
@@ -921,23 +993,39 @@ function compSave(){const c=compRec();
   c.text=compText.value;
   if(c.text.trim()&&!c.firstTyped)c.firstTyped=new Date().toISOString();
   save();}
+function compGo(focus){
+  compRun=true;compLastKey=Date.now();document.getElementById('compStart').innerHTML='\u275A\u275A Pause';
+  if(focus)compText.focus();
+  compTick=setInterval(()=>{const cc=compRec();cc.secs=(cc.secs||0)+1;
+    if(cc.secs%5===0)save();
+    if(Date.now()-compLastKey>300000){cc.secs=Math.max(0,cc.secs-300);compStop();compPaintMeta();
+      document.getElementById('compStatus').textContent='Timer paused: no typing for 5 minutes. It starts again when you type.';return}
+    compPaintMeta();
+    if(cc.secs===3000){compStop();document.getElementById('compStatus').textContent='Fifty minutes. In the exam you would stop here \u2014 finish your sentence and hand it in.'}},1000);
+  compPaintMeta();}
 document.getElementById('compStart').onclick=()=>{
   const c=compRec();
   if(c.submitted){document.getElementById('compStatus').textContent='This one is handed in. Tap Reopen first.';return}
   if(compRun){compStop();compPaintMeta();return}
-  compRun=true;document.getElementById('compStart').innerHTML='\u275A\u275A Pause';
-  compText.focus();
-  compTick=setInterval(()=>{const cc=compRec();cc.secs=(cc.secs||0)+1;
-    if(cc.secs%5===0)save();
-    compPaintMeta();
-    if(cc.secs===3000){compStop();document.getElementById('compStatus').textContent='Fifty minutes. In the exam you would stop here \u2014 finish your sentence and hand it in.'}},1000);
-  compPaintMeta();};
-compText.addEventListener('input',()=>{if(compText.value.trim())act('comp');compSave();compPaintMeta()});
-COMP_PARTS.forEach((p,i)=>document.getElementById('cp'+i).addEventListener('input',()=>{act('comp');compSave()}));
+  compGo(true);};
+store.compArc=store.compArc||[];
+let compLastKey=0;
+function compSnapshot(){const c=compRec(),day=keyOf(new Date());
+  if(c.lastDay!==day&&compWords(c.text)>=20){
+    store.compArc.push({q:compQ.value,day:c.lastDay||(c.firstTyped||'').slice(0,10),words:compWords(c.text),text:c.text,kept:new Date().toISOString()});
+    if(store.compArc.length>30)store.compArc.shift()}
+  c.lastDay=day}
+compText.addEventListener('input',()=>{const c=compRec();compSnapshot();
+  compLastKey=Date.now();if(!c.firstKey)c.firstKey=new Date().toISOString();c.lastKey=new Date().toISOString();
+  if(!compRun&&!c.submitted)compGo(false);
+  if(compText.value.trim())act('comp');compSave();compPaintMeta();compLabels()});
+COMP_PARTS.forEach((p,i)=>document.getElementById('cp'+i).addEventListener('input',()=>{compLastKey=Date.now();act('comp');compSave();compChecks()}));
 document.getElementById('compSubmit').onclick=()=>{const c=compRec();
   if(!(c.text||'').trim()){document.getElementById('compStatus').textContent='Nothing written yet.';return}
+  const ticked=(c.check||[]).filter(Boolean).length;
+  if(ticked<COMP_LIST.length){document.getElementById('compStatus').textContent=`Check your work first: ${ticked} of ${COMP_LIST.length} ticked. Fix anything that is not true, then tick it.`;return}
   compStop();c.submitted=new Date().toISOString();compSave();save();compLoad();compChecks();};
-document.getElementById('compReopen').onclick=()=>{const c=compRec();c.submitted=null;save();compLoad()};
+document.getElementById('compReopen').onclick=()=>{const c=compRec();c.submitted=null;save();compLoad();compLabels()};
 document.getElementById('compPaper').onchange=e=>{compRec().paper=e.target.checked;act('comp');save()};
 document.getElementById('compPhoto').onchange=e=>{compRec().photo=e.target.checked;act('comp');save()};
 compQ.onchange=compLoad;
@@ -946,7 +1034,8 @@ compQ.onchange=compLoad;
    with whatever this page happened to be holding. Every keystroke in the composition already
    calls compSave()+save(), and the clock is persisted every 5s and on pause, so the most a
    hard exit can cost is a few seconds of timer. Not worth a stale-overwrite hazard. */
-(function(){const w=weekOf(nowDate());compQ.value=(w&&w.q)?String(w.q):'1';compLoad()})();
+function thisWeeksQ(){const now=nowDate();for(let i=0;i<10;i++){const w=weekOf(addDays(now,i*7));if(w&&w.q)return w.q}return freshQ(now)}
+(function(){compQ.value=String(thisWeeksQ());compLabels();compLoad()})();
 
 </script>
 </body>
